@@ -8,3 +8,4 @@ for(const m of JSON.parse(readFileSync('media.json'))){try{const r=await fetch(m
 // the recorded lines: each clip gets the name the game asks for
 if(existsSync('public/vomap.json')&&existsSync('public/voc')){mkdirSync('public/vo',{recursive:true});let n=0,no=0;for(const [k,c] of Object.entries(JSON.parse(readFileSync('public/vomap.json')))){const f=`public/voc/${c}.mp3`;if(existsSync(f)){copyFileSync(f,`public/vo/${k}.mp3`);n++}else no++}copyFileSync('public/voc/_.mp3','public/vo/_.mp3');console.log('voice lines',n,'missing',no)}
 rmSync('public/voc',{recursive:true,force:true});rmSync('public/vomap.json',{force:true});
+execFileSync('node',['polish.mjs','public'],{stdio:'inherit'});
