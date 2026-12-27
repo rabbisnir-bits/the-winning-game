@@ -70,13 +70,15 @@ const credit = 'Developed by two psychologists';
 const map = readFileSync(`${dir}/map.js`, 'utf8')
   .replace("h('h2',{},'Abraham Gérard Meyer, Ph.D.'),h('p',{class:'role'},'Founder')",
            `h('p',{class:'role'},'${credit}'),h('h2',{},'${names}')`)
+  .replace('I’m 10 to 13', 'I’m a kid')
   .replace('From the work of', credit)
   .replaceAll('Abraham Gérard Meyer, Ph.D.', names)
   .replaceAll('About Dr. Meyer', 'About the developers')
   .replace('his Mind EVOKE', 'their Mind EVOKE');
 const results = readFileSync(`${dir}/results.js`, 'utf8')
   .replace('MindfulChoice, by Dr. Abraham Gérard Meyer', credit + ', ' + names);
-if (map.split(names).length < 3 || !results.includes(names) ||
+if (!map.includes('I’m a kid') || map.includes('I’m 10 to 13') ||
+    map.split(names).length < 3 || !results.includes(names) ||
     /About Dr\. Meyer|Abraham Gérard Meyer|his Mind EVOKE|'Founder'/.test(map + results)) {
   throw new Error('Check the game credits before publishing');
 }
