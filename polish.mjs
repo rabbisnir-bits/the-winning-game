@@ -48,6 +48,10 @@ css += `
   .lamp i,.dots i,.bcount i,.dcount i{transition:background .3s,box-shadow .3s}
 }
 `;
+css += `
+dialog.about .abt .role{margin:6px 0 5px}
+dialog.about .abt h2{white-space:normal;text-wrap:balance;margin:0 0 18px}
+`;
 writeFileSync(`${dir}/app.css`, css);
 
 // Link preview for WhatsApp and the like.
@@ -61,6 +65,26 @@ const tags = [
 ].join('');
 let html = readFileSync(`${dir}/index.html`, 'utf8');
 if (!html.includes('og:title')) html = html.replace('</title>', `</title>\n${tags}`);
+const names = 'Dr. Gerard Meyer and Robert Lebovits';
+const credit = 'Developed by two psychologists';
+const map = readFileSync(`${dir}/map.js`, 'utf8')
+  .replace("h('h2',{},'Abraham Gérard Meyer, Ph.D.'),h('p',{class:'role'},'Founder')",
+           `h('p',{class:'role'},'${credit}'),h('h2',{},'${names}')`)
+  .replace('From the work of', credit)
+  .replaceAll('Abraham Gérard Meyer, Ph.D.', names)
+  .replaceAll('About Dr. Meyer', 'About the developers')
+  .replace('his Mind EVOKE', 'their Mind EVOKE');
+const results = readFileSync(`${dir}/results.js`, 'utf8')
+  .replace('MindfulChoice, by Dr. Abraham Gérard Meyer', credit + ', ' + names);
+if (map.split(names).length < 3 || !results.includes(names) ||
+    /About Dr\. Meyer|Abraham Gérard Meyer|his Mind EVOKE|'Founder'/.test(map + results)) {
+  throw new Error('Check the game credits before publishing');
+}
+writeFileSync(`${dir}/map.js`, map + "\n;window.addEventListener('load',()=>{if(location.hash==='#credits')about()},{once:true});\n");
+writeFileSync(`${dir}/results.js`, results);
+const version = String(Date.now());
+writeFileSync(`${dir}/ver.txt`, version);
+html = html.replace(/"(app\.css|map\.js|results\.js)"/g, `"$1?v=${version}"`);
 writeFileSync(`${dir}/index.html`, html);
 
 console.log('polished', before, 'to', css.length);
