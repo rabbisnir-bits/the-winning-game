@@ -66,8 +66,10 @@ const tags = [
 let html = readFileSync(`${dir}/index.html`, 'utf8');
 if (!html.includes('og:title')) html = html.replace('</title>', `</title>\n${tags}`);
 const names = 'Dr. Gerard Meyer and Robert Lebovits';
+writeFileSync(`${dir}/demo.mp4`, readFileSync('intro-final.mp4'));
 const credit = 'Developed by two psychologists';
 const map = readFileSync(`${dir}/map.js`, 'utf8')
+  .replaceAll("'demo.mp4'", "'demo.mp4?v=joint-credit'")
   .replace("h('h2',{},'Abraham Gérard Meyer, Ph.D.'),h('p',{class:'role'},'Founder')",
            `h('p',{class:'role'},'${credit}'),h('h2',{},'${names}')`)
   .replace('I’m 10 to 13', 'I’m a kid')
