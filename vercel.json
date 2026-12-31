@@ -1,6 +1,6 @@
 {
  "framework": null,
- "installCommand": "",
+ "installCommand": "npm ci --no-audit --no-fund",
  "buildCommand": "node build.mjs",
  "outputDirectory": "public",
  "headers": [
