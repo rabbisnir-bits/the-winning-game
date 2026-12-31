@@ -13,7 +13,7 @@
         else { loading = null; reject(new Error('Storm renderer unavailable')); }
       };
       const timeout = setTimeout(done, 15000);
-      tag.src = 'storm.js?v=1';
+      tag.src = 'storm.js?v=2';
       tag.onload = tag.onerror = done;
       document.head.append(tag);
     });

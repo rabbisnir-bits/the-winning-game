@@ -4,9 +4,9 @@ function mountStorm(root,opts={}){
  const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
  const audio=seaAudio(),abort=new AbortController();
  let renderer,world;
- const scene=new T.Scene(),camera=new T.PerspectiveCamera(57,1,.09,320);
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(57,1,.1,3000);
  let paused=false,disposed=false,raf,attempt=0,muted=!!opts.muted?.(),width=0,heightPx=0,ratio=1,frames=0,times=0,last=0;
- let s=crossing(level,attempt,demo?'demo':'ready'),anchor=.5,input={keys:0,pointer:0},pointerID=null,px=null,pointerKind='',stateTag='',label='';
+ let s=crossing(level,attempt,demo?'demo':'ready'),input={keys:0,pointer:0},pointerID=null,px=null,pointerKind='',stateTag='',label='';
  let resizeObserver;
  function listen(el,type,fn){el.addEventListener(type,fn,{signal:abort.signal})}
  function dispose(){
@@ -17,14 +17,13 @@ function mountStorm(root,opts={}){
   width=Math.max(1,screen.clientWidth);heightPx=Math.max(1,screen.clientHeight);
   ratio=Math.min(devicePixelRatio,1.85,Math.sqrt(1450000/(width*heightPx)));
   renderer.setSize(Math.floor(width*ratio),Math.floor(heightPx*ratio),false);
-  if(paused)stateTag='';camera.aspect=width/heightPx;camera.fov=width/heightPx<.6?57:59;camera.updateProjectionMatrix()
+  if(paused)stateTag='';world?.size(width,heightPx,ratio)
  }
  try{
   if(!canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'}))throw Error('WebGL2 is unavailable');
   renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
-  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.94;
-  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
-  size();world=createWorld(T,renderer,scene,camera,reduced);
+  world=createWorld(renderer,scene,camera,reduced);size();
+  world.onThunder=delay=>audio.thunder(delay);
  }catch(e){dispose();throw e}
  function quiet(){return paused||muted||opts.muted?.()||document.hidden||opts.blocked?.()||s.mode==='ready'||s.mode==='finish'||(s.mode==='crash'&&s.timer<0)}
  function soundIcon(){
@@ -130,8 +129,8 @@ function mountStorm(root,opts={}){
  resizeObserver=new ResizeObserver(size);resizeObserver.observe(screen);
  function render(dt){
   if(px!=null&&!paused){
-   let dx=(px-anchor)*width/heightPx;
-   input.pointer=Math.abs(dx)<.012?0:Math.max(-1,Math.min(1,dx*8.15))
+   const dx=(px*2-1)*1.3;                      // the edge of the screen is full rudder
+   input.pointer=Math.abs(dx)<.05?0:Math.max(-1,Math.min(1,dx))
   }
   if(!paused){
    let left=dt;
@@ -142,8 +141,8 @@ function mountStorm(root,opts={}){
    }
    if(demo&&(s.mode==='finish'||s.mode==='crash'))reset('demo')
   }
-  const projection=world.draw(s,paused?0:dt,width,heightPx);
-  anchor=projection.boat;hud(projection.target);audio.update(!quiet(),s)
+  const projection=world.draw(s,paused?0:dt);
+  hud(projection.target);audio.update(!quiet(),s)
  }
  function tick(ms){
   if(disposed)return;
@@ -152,14 +151,14 @@ function mountStorm(root,opts={}){
   let blocked=opts.blocked?.()||document.hidden;
   if(blocked){audio.update(false,s);release();return}
   if(paused&&stateTag==='pause'){audio.update(false,s);return}
-  if(++frames>9)times+=dt;
-  if(frames===41&&times>1.17&&ratio>.78){
-   ratio=Math.max(.78,ratio*.75);renderer.setSize(Math.floor(width*ratio),Math.floor(heightPx*ratio),false)
+  // hold the frame rate: lower the resolution a step whenever a second of play runs slow
+  if(++frames>20){times+=dt;
+   if(frames>=60){if(times>1&&ratio>.7){ratio=Math.max(.7,ratio*.82);renderer.setSize(Math.floor(width*ratio),Math.floor(heightPx*ratio),false);world.size(width,heightPx,ratio)}frames=times=0}
   }
   render(dt)
  }
  try{render(0);raf=requestAnimationFrame(tick)}catch(e){dispose();throw e}
- return {dispose,state:()=>({mode:s.mode,paused,x:s.x,z:s.z,got:s.got,hits:s.hits,END:s.END,sp:s.speed,gust:s.wind,next:s.buoys[s.index]?.x??0,distance:(s.buoys[s.index]?.z??s.END)-s.z,over:['finish','crash'].includes(s.mode)})}
+ return {dispose,state:()=>({mode:s.mode,paused,x:s.x,z:s.z,got:s.got,hits:s.hits,END:s.END,sp:s.speed,gust:s.wind,heading:s.h,next:s.buoys[s.index]?.x??0,distance:s.buoys[s.index]?Math.hypot(s.buoys[s.index].x-s.x,s.buoys[s.index].z-s.z):0,over:['finish','crash'].includes(s.mode)})}
 }
 window.mountStorm=mountStorm;
 const free=document.getElementById('free-sail');

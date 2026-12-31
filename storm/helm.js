@@ -71,30 +71,26 @@ function helm(root,embedded,level){
  return ui
 }
 function seaAudio(){
- let ac,volume,wind,engine,filter;
+ let c,out,eng,engG,am,wind,nb;const R=Math.random;
  function open(){
   try{
-   if(ac){if(ac.state==='suspended')ac.resume();return}
-   ac=new (window.AudioContext||window.webkitAudioContext)();
-   volume=ac.createGain();volume.gain.value=0;volume.connect(ac.destination);
-   const b=ac.createBuffer(1,ac.sampleRate*4,ac.sampleRate),a=b.getChannelData(0);
-   for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;
-   wind=ac.createBufferSource();wind.buffer=b;wind.loop=true;
-   filter=ac.createBiquadFilter();filter.type='lowpass';filter.frequency.value=520;wind.connect(filter).connect(volume);wind.start();
-   engine=ac.createOscillator();engine.type='triangle';
-   let gain=ac.createGain();gain.gain.value=.135;engine.connect(gain).connect(volume);engine.start()
+   if(c){if(c.state==='suspended')c.resume();return}
+   c=new (window.AudioContext||window.webkitAudioContext)();out=c.createGain();out.gain.value=0;out.connect(c.destination);
+   nb=c.createBuffer(1,c.sampleRate*4,c.sampleRate);const d=nb.getChannelData(0);let l=0;for(let i=0;i<d.length;i++){l=l*.97+(R()*2-1)*.24;d[i]=l}
+   const loop=(type,f,q,g)=>{const s=c.createBufferSource(),F=c.createBiquadFilter(),G=c.createGain();s.buffer=nb;s.loop=true;F.type=type;F.frequency.value=f;F.Q.value=q;G.gain.value=g;s.connect(F).connect(G).connect(out);s.start(0,R()*3);return {F,G}};
+   loop('lowpass',420,.4,.55);loop('highpass',2600,.3,.55);wind=loop('bandpass',480,3.5,.5);
+   eng=c.createOscillator();eng.type='sawtooth';const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=260;engG=c.createGain();engG.gain.value=0;
+   am=c.createOscillator();const ag=c.createGain();am.type='square';am.frequency.value=19;ag.gain.value=.03;am.connect(ag).connect(engG.gain);eng.connect(f).connect(engG).connect(out);eng.start();am.start()
   }catch{}
  }
- return {open,update(enabled,s){
-  if(!volume||!filter||!engine)return;
-  volume.gain.setTargetAtTime(enabled?.36:0,ac.currentTime,.08);
-  engine.frequency.setTargetAtTime(32+s.speed*2.5+1.3*Math.sin(s.t*9),ac.currentTime,.077);
-  filter.frequency.setTargetAtTime(580+190*Math.sin(s.t*3.5)+Math.abs(s.wind)*245,ac.currentTime,.19)
+ const burst=(f,g,len,del=0)=>{if(!am)return;const s=c.createBufferSource(),F=c.createBiquadFilter(),G=c.createGain(),t=c.currentTime+del;s.buffer=nb;F.type='lowpass';F.frequency.setValueAtTime(f,t);F.frequency.exponentialRampToValueAtTime(60,t+len);G.gain.setValueAtTime(.0001,t);G.gain.exponentialRampToValueAtTime(g,t+.05);G.gain.exponentialRampToValueAtTime(.0001,t+len);s.connect(F).connect(G).connect(out);s.start(t,R());s.stop(t+Math.min(len,3))};
+ return {open,update(on,s){
+  if(!am)return;const t=c.currentTime;
+  out.gain.setTargetAtTime(on?.55:0,t,.08);
+  wind.F.frequency.setTargetAtTime(440+150*Math.sin(s.t*.37)+260*Math.abs(s.wind),t,.25);wind.G.gain.setTargetAtTime(.4+.5*Math.abs(s.wind),t,.25);
+  eng.frequency.setTargetAtTime(38+Math.max(0,s.speed)*2.4,t,.1);am.frequency.setTargetAtTime(14+Math.max(0,s.speed)*1.1,t,.1);engG.gain.setTargetAtTime(s.mode==='crash'?0:.07,t,.15)
  },cue(hit){
-  if(!volume)return;
-  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=hit?'sawtooth':'sine';
-  o.frequency.setValueAtTime(hit?131:1120,t);o.frequency.exponentialRampToValueAtTime(hit?24:998,t+.24);
-  g.gain.setValueAtTime(.39,t);g.gain.exponentialRampToValueAtTime(.001,t+.47);
-  o.connect(g).connect(volume);o.start();o.stop(t+.53)
- },close(){if(ac)ac.close().catch(()=>{})}}
+  if(!am)return;if(hit){burst(1800,2.4,.7);burst(300,2.6,1.6,.03);return}
+  const t=c.currentTime;for(const [f,g,l] of [[523,.16,2.2],[1046,.1,1.6],[1412,.07,1.1],[2093,.04,.7]]){const o=c.createOscillator(),G=c.createGain();o.frequency.value=f;G.gain.setValueAtTime(g,t);G.gain.exponentialRampToValueAtTime(.0001,t+l);o.connect(G).connect(out);o.start(t);o.stop(t+l)}
+ },thunder(d){burst(260,1.9,3,d);burst(160,1.4,3,d+.5)},close(){if(c)c.close().catch(()=>{})}}
 }

@@ -3,9 +3,9 @@ import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {buildSync} from 'esbuild';
 const out=process.argv[2]||'public';
 const get=name=>readFileSync('storm/'+name,'utf8');
-const source=['launch','route','sea','scene','helm','pilot'].map(file=>get(file+'.js')).join('\n');
+const source=['route','scene','helm','pilot'].map(file=>get(file+'.js')).join('\n');
 const bundle=buildSync({
- stdin:{contents:"import * as T from 'three';\n"+source,resolveDir:process.cwd()},
+ stdin:{contents:"import * as T from 'three';\nimport {mergeGeometries,mergeVertices} from 'three/examples/jsm/utils/BufferGeometryUtils.js';\nconst THREE=T;\n"+source,resolveDir:process.cwd()},
  bundle:true,target:'es2020',minify:true,write:false,
  banner:{js:'/*!\n'+readFileSync('node_modules/three/LICENSE','utf8')+'*/'}
 }).outputFiles[0].text;
