@@ -550,8 +550,13 @@ function move(s, dt) {
   const k = min(1, dt * 3); let li = 1;
   for (const g of buoys) g.visible = false;
   for (let i = max(0, s.index - 1); i < min(s.buoys.length, s.index + 4); i++) {
-    const c = s.buoys[i], g = buoys[i % buoys.length], h = heightAt(c.x, c.z), ex = heightAt(c.x + 1.3, c.z) - heightAt(c.x - 1.3, c.z), ez = heightAt(c.x, c.z + 1.3) - heightAt(c.x, c.z - 1.3); g.visible = true;
-    if (g.of !== c) { g.of = c; g.power = 0; }
+    const at = s.buoys[i], g = buoys[i % buoys.length], c = at.seen || (at.seen = {x: at.x, z: at.z, turn: at.turn});
+    for (const l of [1.9, 0, -1.9]) { // the hull shoulders a buoy aside
+      const ox = c.x - B.x - fx * l, oz = c.z - B.z - fz * l, d = hypot(ox, oz), side = ox * -fz + oz * fx < 0 ? -1 : 1;
+      if (d < 2.5) { const q = min(2.5 - d, dt * 9); c.x += -fz * side * q; c.z += fx * side * q; }
+    }
+    const h = heightAt(c.x, c.z), ex = heightAt(c.x + 1.3, c.z) - heightAt(c.x - 1.3, c.z), ez = heightAt(c.x, c.z + 1.3) - heightAt(c.x, c.z - 1.3); g.visible = true;
+    if (g.of !== at) { g.of = at; g.power = 0; }
     g.position.set(c.x, h - .12, c.z); g.rotation.set(ez * .24 + sin(T * 1.1 + c.turn) * .07, c.turn, -ex * .24 + cos(T * .9 + c.turn) * .07);
     const tgt = i === s.index ? .88 + .12 * sin(T * 4) : i < s.index ? .06 : .3; g.power += (tgt - g.power) * k; const P = g.power, dc = hypot(c.x - B.x, c.z - B.z), far = exp(-Math.pow(dc * FOGD * .72, 2));
     g.lamp.material.color.copy(LIMEC).multiplyScalar(.2 + P * 5 * far); g.lamp.material.color.r += P * 1.1; g.lamp.material.color.b += P * .7; g.light.intensity = P * 26; g.halo.material.opacity = P * .8 * far; g.halo2.material.opacity = P * .28 * far; g.halo.scale.setScalar(4 + dc * .035);
