@@ -52,4 +52,4 @@ if (existsSync('public/vomap.json') && existsSync('public/voc')) {
 rmSync('public/voc', {recursive: true, force: true});
 rmSync('public/vomap.json', {force: true});
 
-for (const step of ['fixes.mjs', 'polish.mjs', 'storm/restore.mjs', 'storm/install.mjs']) execFileSync('node', [step, 'public'], {stdio: 'inherit'});
+for (const step of ['fixes.mjs', 'polish.mjs', 'storm/restore.mjs', 'storm/install.mjs', 'kit/install.mjs']) execFileSync('node', [step, 'public'], {stdio: 'inherit'});
