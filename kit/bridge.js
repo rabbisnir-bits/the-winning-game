@@ -13,6 +13,9 @@ const vistaCss = `
   #app.vista .vbar {position:absolute;z-index:3;left:20px;right:20px;bottom:calc(14px + env(safe-area-inset-bottom));height:7px;border-radius:5px;background:#ffffff38;overflow:hidden;pointer-events:none}
   #app.vista .vbar i {display:block;height:100%;width:0;background:#ffc45c;border-radius:5px}
   #app.vista .stage>.foot:not(:empty)~.vbar {display:none}
+  #app.vista .vtag {position:absolute;z-index:3;right:20px;bottom:calc(28px + env(safe-area-inset-bottom));font-weight:800;font-size:17px;color:#fff;text-shadow:0 1px 6px #000;pointer-events:none}
+  #app.vista .foot .btn.ghost {color:#fff;background:#0b1118a6}
+  #app.vista .foot .btn[disabled] {opacity:.62}
   #app.vista .h3d {z-index:3;inset:auto 0 calc(92px + env(safe-area-inset-bottom)) 0;height:34px}
   #app.vista .h3d .hp {top:-46vh}
   #app.vista .think {z-index:4}
@@ -27,7 +30,7 @@ function vista(n, script, loading, start) {
     let game, closed = false; const style = h('style', {}, vistaCss), stage = st.play.parentElement, note = h('div', {class: 'vload', role: 'status'}, loading);
     const close = () => { if (closed) return; closed = true; $app.classList.remove('vista'); style.remove(); note.remove(); if (game) { game.dispose(); game = null; delete window.__vista; } };
     bin.push(close); $app.classList.add('vista'); stage.append(style); st.play.append(note);
-    pull('kit.js?v=2').then(() => pull(script)).then(() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)))).then(() => {
+    pull('kit.js?v=3').then(() => pull(script)).then(() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)))).then(() => {
       if (closed) return;
       const app = {muted: () => !S.sound, blocked: () => closed || document.hidden || !!document.querySelector('dialog[open],.tour'), open: () => !closed && st.play.isConnected, leave: close};
       app.opts = {muted: app.muted, blocked: app.blocked};

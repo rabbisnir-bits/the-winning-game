@@ -16,6 +16,13 @@ The previous live release added the Reva guide outside Git. The build restores t
 
 - `road/`: card 31, Eyes on the road. Adults drive a car, ages 10 to 13 ride a bike.
 - `rails/`: card 5, Trains of thought. Reva's guided practice still uses the flat track.
+- `jam/`: card 30, Traffic jam.
+- `plates/`: card 71, Spinning plates.
+- `four/`: card 34, Four in a row.
+- `jar/`: card 90, The monkey and the jar.
+- `tree/`: card 13, Hold on.
+- `wall/`: card 28, Brick breaker.
+- `roads/`: card 21, Tangled roads.
 - `golf/`: card 18, Mini golf. The two questions before it are unchanged.
 - `doors/`: card 22, Two doors.
 - `street/`: card 32, Red light, green light.
