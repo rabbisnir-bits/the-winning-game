@@ -9,6 +9,13 @@ const vistaCss = `
   #app.vista>.stage>.foot {margin-top:auto;width:min(420px,100%);margin-inline:auto}
   #app.vista>.stage>.foot .btn {animation:none;opacity:1;text-shadow:none}
   #app.vista .vload {position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:linear-gradient(#35465f,#c9896a 46%,#3a3a2b 48%,#1b1d17);color:#fff;font-size:18px}
+  #app.vista .vtip {position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);z-index:3;pointer-events:none;background:#0b1118c9;color:#fff;font-weight:800;font-size:23px;padding:10px 24px;border-radius:26px;white-space:nowrap}
+  #app.vista .vbar {position:absolute;z-index:3;left:20px;right:20px;bottom:calc(14px + env(safe-area-inset-bottom));height:7px;border-radius:5px;background:#ffffff38;overflow:hidden;pointer-events:none}
+  #app.vista .vbar i {display:block;height:100%;width:0;background:#ffc45c;border-radius:5px}
+  #app.vista .stage>.foot:not(:empty)~.vbar {display:none}
+  #app.vista .h3d {z-index:3;inset:auto 0 calc(92px + env(safe-area-inset-bottom)) 0;height:34px}
+  #app.vista .h3d .hp {top:-46vh}
+  #app.vista .think {z-index:4}
   @media(max-height:520px){#app.vista>.stage>.say{max-width:46%}#app.vista>.stage>.say h2{font-size:22px}#app.vista>.stage>.say p{font-size:15px}}
 `;
 const fetched = {};
@@ -20,9 +27,11 @@ function vista(n, script, loading, start) {
     let game, closed = false; const style = h('style', {}, vistaCss), stage = st.play.parentElement, note = h('div', {class: 'vload', role: 'status'}, loading);
     const close = () => { if (closed) return; closed = true; $app.classList.remove('vista'); style.remove(); note.remove(); if (game) { game.dispose(); game = null; delete window.__vista; } };
     bin.push(close); $app.classList.add('vista'); stage.append(style); st.play.append(note);
-    pull('kit.js?v=1').then(() => pull(script)).then(() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)))).then(() => {
+    pull('kit.js?v=2').then(() => pull(script)).then(() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)))).then(() => {
       if (closed) return;
-      game = start(st, win, {muted: () => !S.sound, blocked: () => closed || document.hidden || !!document.querySelector('dialog[open],.tour'), open: () => !closed && st.play.isConnected});
+      const app = {muted: () => !S.sound, blocked: () => closed || document.hidden || !!document.querySelector('dialog[open],.tour'), open: () => !closed && st.play.isConnected, leave: close};
+      app.opts = {muted: app.muted, blocked: app.blocked};
+      game = start(st, win, app);
       window.__vista = () => game.state(); note.remove();
     }).catch(err => { if (closed || !st.play.isConnected) return; console.warn('Using the flat game.', err); close(); clear2(st); flat(st, win); });
   };

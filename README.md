@@ -15,3 +15,9 @@ The previous live release added the Reva guide outside Git. The build restores t
 `kit/` holds the shared 3D tools, built once into `kit.js`. Each game has its own folder with `rules.js` (no drawing), `scene.js`, `mount.js` and `bridge.js`, and is listed in `kit/install.mjs`. The flat game stays as the fallback for phones without WebGL 2.
 
 - `road/`: card 31, Eyes on the road. Adults drive a car, ages 10 to 13 ride a bike.
+- `rails/`: card 5, Trains of thought. Reva's guided practice still uses the flat track.
+- `golf/`: card 18, Mini golf. The two questions before it are unchanged.
+- `doors/`: card 22, Two doors.
+- `street/`: card 32, Red light, green light.
+
+`kit/verify.mjs` plays these four by their rules alone. `kit/kit.js` has the shared engine (`play3d`), sky, trees, grass, person and car.
