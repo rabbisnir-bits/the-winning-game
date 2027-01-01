@@ -95,7 +95,7 @@ const metalTex = keep('metalTex', () => surface(256, (u, v) => {
 const WAVES = [[64, 1.42, .28], [43, .98, -.22], [28, .62, .62], [18, .37, -.55], [11.5, .22, .12], [7.4, .13, -.95], [4.7, .075, .8]]
   .map(([l, a, ang]) => { const k = 2 * PI / l; return new THREE.Vector4(sin(ang), cos(ang), k, a); });
 const HZ = .86;                                // horizontal bunching: gives sharp crests
-let T = 40;
+let T = 40.4;
 const wd = {x: 0, y: 0, z: 0};
 function disp(x, z) {
   wd.x = wd.y = wd.z = 0;
@@ -121,11 +121,13 @@ vec3 sky(vec3 d, float bias){
   float a = texture2D(uN, q*.045 + w*.35, bias).r;
   float b = texture2D(uN, q*.13 + w*.8 + a*.12, bias).r;
   float c = texture2D(uN, q*.37 + w*1.5 + b*.06, bias).r;
-  float m = a*.58 + b*.29 + c*.13;
+  float billow=texture2D(uN,q*.74+w*1.8+c*.12,bias).r;
+  float m = a*.47 + b*.28 + c*.17 + billow*.08;
+  col*=mix(.63,1.02,smoothstep(.3,.65,b*.55+c*.45));
   float lit = texture2D(uN, q*.045 + w*.35 + uSun.xz*.022, bias).r*.58 + b*.29 + c*.13;
   float sd = max(dot(d, normalize(vec3(uSun.x, .3, uSun.z))), 0.);
   float up = smoothstep(.015, .22, y);
-  col *= mix(1., mix(.38, 2.0, smoothstep(.28, .72, m)), up);
+  col *= mix(1., mix(.33, 1.85, smoothstep(.34, .67, m)), up);
   col += up * clamp((m - lit)*2.2, -.12, .3) * vec3(.36,.35,.32);
   col += pow(sd, 6.) * smoothstep(.42,.75,m) * vec3(.30,.20,.11) * up;
   col += pow(sd, 3.) * vec3(.05,.045,.034);
@@ -188,28 +190,33 @@ foamScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMate
     vec3 D,N; float J; waves(p, 0., 9., D, N, J);
     float n = texture2D(uN, p*.021 + uT*.004).r;
     f = max(f, smoothstep(.62,.3, J + (n-.5)*.5)*.84);
-    vec2 r = p-boat.xy; float l = dot(r,boat.zw), s = dot(r,vec2(-boat.w,boat.z)), as = abs(s), k = clamp(spd/9.,0.,1.3);
+    vec2 r = p-boat.xy; float l = dot(r,boat.zw), s = dot(r,vec2(-boat.w,boat.z)), as = abs(s), k = clamp(spd/7.,0.,1.3);
     float st = smoothstep(1.05,.35,as)*smoothstep(-4.6,-3.,l)*smoothstep(-1.9,-2.7,l);
     float hb = .98*sqrt(max(0.,1.-pow(max(l,0.)/2.9,2.)));
     float bw = smoothstep(.55,.1,abs(as-hb-.3))*smoothstep(-2.4,.6,l)*smoothstep(3.3,2.3,l);
-    f += dt*k*(st*3.6 + bw*2.4);
-    for(int i=0;i<${NR};i++){ float d = length(p-rocks[i].xy)-rocks[i].z; f = max(f, .86*smoothstep(3.6,.1,d+(n-.5)*8.)*(.75+.25*sin(uT*1.3+rocks[i].x))); }
+    f += dt*k*(st*7.6 + bw*6.8);
+    for(int i=0;i<${NR};i++){ float d = length(p+D.xz-rocks[i].xy)-rocks[i].z; f = max(f, 1.12*smoothstep(3.8,-.2,d+(n-.5)*4.)*(.75+.25*sin(uT*1.3+rocks[i].x))); }
     gl_FragColor = vec4(min(f,1.25),0.,0.,1.);
   }`})));
 
 /* ---------- ocean ---------- */
 const lights = [0, 1, 2].map(() => ({p: V3(0, -99, 0), c: new THREE.Color(0, 0, 0)}));
-const seaU = {...U, foam: {value: null}, cen: foamU.cen, uInv: {value: new THREE.Matrix4()}, uLP: {value: lights.map(l => l.p)}, uLC: {value: lights.map(l => l.c)}, uO: {value: new THREE.Vector3()}, uPx: {value: 1}};
+const seaU = {...U, thrust: foamU.spd, foam: {value: null}, cen: foamU.cen, uInv: {value: new THREE.Matrix4()}, uLP: {value: lights.map(l => l.p)}, uLC: {value: lights.map(l => l.c)}, uO: {value: new THREE.Vector3()}, uPx: {value: 1}};
 const sea = (() => {
   const R = 270, S = 170, a = [], idx = [];
   for (let i = 0; i <= R; i++) { const r = .8 * (Math.pow(1.0295, i) - .55); for (let j = 0; j <= S; j++) { const t = (j / S - .5) * 2.75; a.push(sin(t) * r, 0, -cos(t) * r); } }
   for (let i = 0; i < R; i++) for (let j = 0; j < S; j++) { const p = i * (S + 1) + j, q = p + S + 1; idx.push(p, p + 1, q, p + 1, q + 1, q); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); g.setIndex(idx);
   const m = new THREE.ShaderMaterial({uniforms: seaU, side: THREE.DoubleSide,
-    vertexShader: `uniform vec3 uO; uniform float uT; varying vec2 vP; varying vec3 vW; ${WAVEFN}
+    vertexShader: `uniform float thrust; uniform mat4 uInv; uniform vec3 uO; uniform float uT; varying vec2 vP; varying vec3 vW; ${WAVEFN}
     void main(){ float c=cos(uO.z), s=sin(uO.z); vec2 q=position.xz; vec2 p=vec2(c*q.x+s*q.y,-s*q.x+c*q.y)+uO.xy;
-      vec3 D,N; float J; waves(p,length(p-cameraPosition.xz),17.,D,N,J); vP=p; vW=vec3(p.x,0.,p.y)+D; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
-    fragmentShader: `varying vec2 vP; varying vec3 vW; uniform sampler2D foam; uniform vec2 cen; uniform mat4 uInv; uniform vec3 uLP[3], uLC[3]; ${SKY} ${WAVEFN}
+      vec3 D,N; float J; waves(p,length(p-cameraPosition.xz),17.,D,N,J); vP=p; vW=vec3(p.x,0.,p.y)+D;
+      // The displaced water climbs the transom, then falls away behind the motor.
+      vec3 local=(uInv*vec4(vW,1.)).xyz;
+      float stern=length(vec2(local.x*1.35,local.z-2.66));
+      vW.y+=smoothstep(2.1,.45,stern)*clamp(.135+.12*smoothstep(0.,7.,thrust)+.046*sin(11.*uT+local.x*7.)-local.y,-.25,.95);
+      gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
+    fragmentShader: `varying vec2 vP; varying vec3 vW; uniform float thrust; uniform sampler2D foam; uniform vec2 cen; uniform mat4 uInv; uniform vec3 uLP[3], uLC[3]; ${SKY} ${WAVEFN}
     float hbeam(float z){ float t=(2.5-z)/5.2; return t<0.||t>1.?0.: .95*(t<.45? mix(.8,1.,sin(t/.45*1.5708)) : pow(max(cos((t-.45)/.55*1.5708),0.),.75)); }
     void main(){
       vec3 bl=(uInv*vec4(vW,1.)).xyz;
@@ -225,11 +232,24 @@ const sea = (() => {
       float nz=texture2D(uN,vP*.021+uT*.004).r;
       float inst=smoothstep(.62,.3,J+(nz-.5)*.5)*.84; fm=mix(max(inst,fm*edge),fm,edge*.8);
       vec2 wd=vec2(.03,.1)*uT;
-      vec4 l1=texture2D(uN,vP*.115), l2=texture2D(uN,vP*.31+.3), l3=texture2D(uN,vP*.92);
+      vec2 flow=vP+wd*.48+texture2D(uN,vP*.045-wd*.13).gb*.55;
+      vec4 l1=texture2D(uN,flow*.115), l2=texture2D(uN,flow*.31+.3), l3=texture2D(uN,flow*.92+wd);
       float lace=l1.a*.45+l2.a*.36+l3.a*.19;
       float streak=texture2D(uN,vec2(vP.x*.19+nz*.12,vP.y*.017)).a*.6+l2.a*.4;
       fm+=smoothstep(.52,.8,streak)*.13*smoothstep(.25,.7,nz);
-      float th=1.-fm*.98, cover=smoothstep(th*.86,th*.86+.3,lace)*smoothstep(.02,.16,fm);
+      // The motor churns a narrowing central plume between two shearing bow waves.
+      float speed=smoothstep(0.,6.,thrust), ax=abs(bl.x), churn=(l1.r-.5)*.84+(l2.a-.5)*.58;
+      float wash=smoothstep(2.37,2.8,bl.z)*smoothstep(10.,4.,bl.z)*smoothstep(1.28,.04,ax-.24*(bl.z-3.)+churn);
+      float run=clamp(bl.z+1.9,0.,7.);
+      float shoulder=smoothstep(-2.5,-.45,bl.z)*smoothstep(7.,1.,bl.z)*smoothstep(.35+run*.24,0.,abs(ax-.69-.29*run+churn));
+      float rim=smoothstep(.48,.01,abs(ax-hw-.06)+churn*.33)*smoothstep(-2.3,-.9,bl.z)*smoothstep(3.,2.38,bl.z);
+      fm=max(fm,(wash*1.4+shoulder*1.12)*speed+rim*(.4+.6*speed));
+      fm=max(fm,smoothstep(.78,.32,J+(nz-.54)*.48+churn*.22)*.89);
+      for(int j=1;j<3;j++){
+        float radius=length(vW.xz-uLP[j].xz);
+        fm+=smoothstep(1.1,.08,abs(radius-1.25)+churn*.6)*.92*step(.001,uLC[j].g);
+      }
+      fm*=.89+.27*l3.r; float th=1.-fm*.98, cover=smoothstep(th*.86,th*.86+.3,lace)*smoothstep(.02,.16,fm);
       cover=max(cover, smoothstep(.95,1.25,fm)*.8);
       // ripples
       vec2 r=(texture2D(uN,vP*.052+wd*.07).gb-.5)*1.1+(texture2D(uN,vP*.17+wd*.2).gb-.5)*.95+(texture2D(uN,vP.yx*.47-wd*.3).gb-.5)*.62+(texture2D(uN,vP*1.35+wd*.9).gb-.5)*.36*smoothstep(40.,8.,dist);
@@ -242,18 +262,21 @@ const sea = (() => {
       // body colour, light glowing through thin crests
       float crest=smoothstep(-.6,2.7,vW.y), back=pow(max(dot(-V,normalize(vec3(uSun.x,.12,uSun.z))),0.),2.);
       float face=clamp(1.-normalize(N).y,0.,.5)*2.;
-      vec3 body=mix(vec3(.006,.019,.022),vec3(.014,.043,.044),crest)+vec3(.026,.088,.078)*crest*(.28+.95*back)*(.3+face*1.6);
+      vec3 body=mix(vec3(.013,.034,.039),vec3(.032,.075,.076),crest)+vec3(.026,.088,.078)*crest*(.28+.95*back)*(.3+face*1.6);
       body+=vec3(.045,.095,.09)*smoothstep(.12,.9,fm)*(1.-cover)*.8;
       vec3 col=mix(body*(1.+uFlash*1.6),refl,F);
       vec3 H=normalize(V+uSun); col+=pow(max(dot(n,H),0.),140.)*1.1*vec3(1.,.93,.82);
       for(int i=0;i<3;i++){ vec3 L=uLP[i]-vW; float d2=dot(L,L); L/=sqrt(d2); vec3 h=normalize(L+V);
-        col+=uLC[i]*(pow(max(dot(n,h),0.),55.)*2.6/(1.+d2*.006)+max(dot(n,L),0.)*(.03+cover*.1)/(1.+d2*.05))*(i==0?smoothstep(.6,-2.4,bl.z):1.); }
+        col+=uLC[i]*(pow(max(dot(n,h),0.),55.)*2.6/(1.+d2*.065)+max(dot(n,L),0.)*(.03+cover*.1)/(1.+d2*.05))*(i==0?smoothstep(.6,-2.4,bl.z):1.); }
       float dif=.5+.5*max(dot(n,uSun),0.)+n.y*.12;
-      vec3 fc=vec3(.345,.39,.395)*dif*(.38+.95*lace)*(1.+uFlash*1.2);
+      vec3 fc=vec3(.48,.54,.55)*dif*(.38+.95*lace)*(1.+uFlash*1.2);
       for(int i=0;i<3;i++){ vec3 L=uLP[i]-vW; fc+=uLC[i]*.09/(1.+dot(L,L)*.06)*(i==0?smoothstep(.6,-2.4,bl.z):1.); }
       col=mix(col,fc,cover*.94);
       // dark contact under the hull
-      col*=1.-.5*exp(-3.2*max(0.,length(vec2(bl.x/1.15,bl.z/2.95))-.82)*2.)*step(-3.,bl.y);
+      col*=1.-.36*exp(-3.2*max(0.,length(vec2(bl.x/1.15,bl.z/2.95))-.82)*2.)*step(-3.,bl.y);
+      // Wind breaks the low haze into streaks across the troughs.
+      float mist=smoothstep(7.,54.,dist)*smoothstep(2.9,-1.4,vW.y)*smoothstep(.17,.78,nz+.18*l1.r);
+      col=mix(col,vec3(.26,.30,.32),mist*.19);
       vec3 vd=-V; vd.y=max(vd.y,0.)+.012;
       float fog=1.-exp(-pow(dist*${FOGD},2.)); col=mix(col,sky(normalize(vd),3.)*.97,fog);
       gl_FragColor=vec4(col,1.);
@@ -310,7 +333,7 @@ const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, 
 /* ---------- materials ---------- */
 const std = o => new THREE.MeshStandardMaterial({vertexColors: true, ...o});
 const WOOD = std({...woodTex, normalScale: new THREE.Vector2(.9, .9), side: THREE.DoubleSide, roughness: .95});
-const CLOTH = new THREE.MeshPhysicalMaterial({vertexColors: true, ...clothTex, normalScale: new THREE.Vector2(.55, .55), roughness: 1, clearcoat: .18, clearcoatRoughness: .5});
+const CLOTH = new THREE.MeshPhysicalMaterial({vertexColors: true, ...clothTex, normalScale: new THREE.Vector2(.72, .72), roughness: .86, clearcoat: .32, clearcoatRoughness: .5});
 const METAL = std({...metalTex, metalness: .35, roughness: 1});
 const PAINT = new THREE.MeshPhysicalMaterial({vertexColors: true, roughness: .38, metalness: .1, clearcoat: .6, clearcoatRoughness: .25});
 const ROPE = std({roughness: .95, map: clothTex.map, normalMap: clothTex.normalMap});
@@ -358,7 +381,15 @@ const boat = new THREE.Group(), motor = new THREE.Group(); scene.add(boat); boat
     const s = new THREE.Shape(); s.moveTo(0, .1); s.lineTo(.34, -.44); s.quadraticCurveTo(0, -.24, -.34, -.44); const g = new THREE.ExtrudeGeometry(s, {depth: .04, bevelEnabled: false}); g.rotateX(-PI / 2 + .09); g.translate(0, .85, -2.78); wood.push(dark(g, .95)); }
   for (const [x, r] of [[.52, .03], [.67, -.02]]) { // oars
     const a = V3(x, .33, 1.0), b = V3(x - .1 + r, .37, -1.35); wood.push(tint(rod(a, b, .021, .024), .95), plank(.13, .016, .58, x - .115 + r, .378, -1.58, {t: 1.05, ry: .045})); }
-  boat.add(join(wood, WOOD));
+  // Contact occlusion from the pilot, seats and both inwales.
+  const timbers=join(wood, WOOD), wc=timbers.geometry.attributes.color, wp=timbers.geometry.attributes.position;
+  for(let i=0;i<wp.count;i++){
+    const x=wp.getX(i),y=wp.getY(i),z=wp.getZ(i);
+    const shade=1-.67*exp(-x*x*7-(z-1.5)**2*4)*smooth(.48,.19,y)
+      -.22*smooth(.26,-.18,y)*(.5+.5*cos((z-.36)*5.1));
+    wc.setXYZ(i,wc.getX(i)*shade,wc.getY(i)*shade,wc.getZ(i)*shade);
+  }
+  boat.add(timbers);
 
   const met = [], M = (g, c, e = c, f = c) => met.push(tint(g, c, e, f));
   for (const s of [-1, 1]) for (const z of [.0, -1.15]) { const t = (2.5 - z) / 5.2, x = s * (hb(t) + .02), y = sheer(t); M(new THREE.TorusGeometry(.045, .01, 6, 14, PI * 1.5).rotateY(PI / 2).rotateX(PI * .75).translate(x, y + .1, z), .5); M(rod(V3(x, y, z), V3(x, y + .06, z), .012), .5); }
@@ -390,14 +421,24 @@ const boat = new THREE.Group(), motor = new THREE.Group(); scene.add(boat); boat
     d = smin(d, min(cap(x, y, z, [.18, .36, .95], [.18, -.02, .88], .088, .074), cap(x, y, z, [-.18, .36, .95], [-.18, -.02, .88], .088, .074)), .05);
     let h = ell(x, y, z, [0, 1.165, 1.4], [.133, .165, .152]); h = smin(h, ell(x, y, z, [0, 1.17, 1.33], [.125, .14, .15]), .05); h = smin(h, cap(x, y, z, [0, .92, 1.46], [0, 1.1, 1.45], .175, .115), .06);
     d = smin(d, h, .06); d = max(d, -ell(x, y, z, [0, 1.14, 1.23], [.095, .12, .1]));
-    return d + fold(x, y, z) * mix(.8, .25, smooth(.95, 1.1, y));
+    return d + fold(x, y, z) * mix(.93, .48, smooth(.95, 1.1, y)) + .009*exp(-((y-.98)**2)*95)*sin(75*y+19*x+7*z);
   };
-  const cg = sculpt(coat, [-.55, -.14, .74], [.52, 1.4, 2.05], .024, (x, y, z) => { const g = (.6 + noise3(x * 4, y * 4, z * 4) * .55) * (y > .97 && y < 1.0 ? .5 : 1) * (y < .245 ? .55 : 1), seam = abs(x) < .012 && y < 1 ? .75 : 1, k = g * seam * mix(.7, 1, smooth(-.1, .5, y)); return [Y[0] * k, Y[1] * k, Y[2] * k]; });
+  const cg = sculpt(coat, [-.55, -.14, .74], [.52, 1.4, 2.05], .020, (x, y, z) => { const g = (.6 + noise3(x * 4, y * 4, z * 4) * .55) * (y > .97 && y < 1.0 ? .5 : 1) * (y < .245 ? .55 : 1), seam = abs(x) < .009 ? .57 : 1, k = g * seam * mix(.7, 1, smooth(-.1, .5, y)); return [Y[0] * k, Y[1] * k, Y[2] * k]; });
   const vest = (x, y, z) => { let d = cap(x * .8, y, z, [0, .56, 1.49], [0, .84, 1.445], .192, .182); d = max(d, y - .93, .53 - y); d = max(d, .078 - hypot(x - .3 * Math.sign(x), y - .86)); return d - .012 + .011 * smooth(.35, 0, abs(((y - .53) / .13) % 1 - .5)) * -1 + fold(x, y, z) * .35; };
   const vg = sculpt(vest, [-.36, .46, 1.18], [.36, 1.0, 1.76], .02, (x, y) => y > .725 && y < .775 ? [.8, .82, .8] : abs(((y - .53) / .13) % 1 - .5) > .46 ? [.25, .02, .015] : [.56, .045, .026]);
   const hand = [[.225, .45, 1.09], [-.215, .6, 1.97]].map(c => { const f = (x, y, z) => smin(ell(x, y, z, c, [.052, .045, .064]), ell(x, y, z, [c[0] + .035 * Math.sign(c[0]) * -1, c[1] + .015, c[2] - .02], [.02, .02, .045]), .03); return sculpt(f, c.map(v => v - .1), c.map(v => v + .1), .013, () => [.05, .055, .06]); });
   const boots = [-.18, .18].map(s => sculpt((x, y, z) => smin(cap(x, y, z, [s, .05, .88], [s, -.1, .87], .09, .08), cap(x, y, z, [s, -.12, .86], [s, -.135, .7], .066, .06), .06), [s - .13, -.23, .6], [s + .13, .18, 1.0], .022, () => [.05, .055, .05]));
-  boat.add(join([cg, vg, ...hand, ...boots], CLOTH));
+  boat.skiffPilot = join([cg, vg, ...hand, ...boots], CLOTH);
+  const pos=boat.skiffPilot.geometry.attributes.position;
+  const weight=new Float32Array(pos.count);
+  for(let i=0;i<pos.count;i++) weight[i]=smooth(.57,1.38,pos.getY(i));
+  boat.skiffPilot.geometry.setAttribute('leanWeight',new THREE.BufferAttribute(weight,1));
+  boat.lean={value:new THREE.Vector2()};
+  CLOTH.onBeforeCompile=shader=>{
+    shader.uniforms.lean=boat.lean;
+    shader.vertexShader='attribute float leanWeight; uniform vec2 lean;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz+=leanWeight*lean;');
+  };
+  boat.add(boat.skiffPilot);
 
   // outboard
   const cowl = (x, y, z) => { const top = rbox(x * (1 + (y - .7) * .25), y - (z * .08), z, [0, .74, .22], [.155, .17, .235], .085); const lip = rbox(x, y, z, [0, .585, .22], [.168, .018, .245], .015), vent = rbox(x, y, z, [0, .83, .47], [.09, .035, .05], .01); return max(min(top, lip), -vent); };
@@ -421,8 +462,9 @@ function makeBuoy() {
   gr(new THREE.CylinderGeometry(.07, .17, .26, 18, 1, true).translate(0, 1.55, 0), .42);
   for (let i = 0; i < 6; i++) { const a = i * PI / 3; gr(rod(V3(cos(a) * .19, 2.76, sin(a) * .19), V3(cos(a) * .19, 3.14, sin(a) * .19), .009, .009, 5), .12); }
   const m = join(L, METAL); m.castShadow = m.receiveShadow = false; g.add(m);
-  const lm = new THREE.MeshBasicMaterial({fog: false}); g.lamp = new THREE.Mesh(new THREE.SphereGeometry(.15, 18, 12).scale(1, 1.25, 1).translate(0, 2.95, 0), lm);
+  const lm = new THREE.MeshBasicMaterial({fog: false}); g.lamp = new THREE.Mesh(new THREE.SphereGeometry(.19, 18, 12).scale(1, 1.25, 1).translate(0, 2.95, 0), lm);
   g.light = new THREE.PointLight(LIME, 0, 16, 1.5); g.light.position.set(0, 2.35, 0);
+  g.core=glow(0xbeff70,1.55,1); g.core.position.y=2.95; g.add(g.core);
   g.halo = glow(LIME, 5, .6); g.halo.position.y = 2.95; g.halo2 = glow(LIME, 15, .16); g.halo2.position.y = 2.95;
   g.add(g.lamp, g.light, g.halo, g.halo2); scene.add(g); g.power = 0; return g;
 }
@@ -442,20 +484,22 @@ ROCK.onBeforeCompile = s => {
     vec3 rc=mix(vec3(.022,.024,.026),vec3(.155,.148,.138),smoothstep(.25,.78,g*.6+strata*.4)); rc*=mix(.55,1.,smoothstep(.18,.55,B.a*.5+C.r*.5));
     rc=mix(rc,vec3(.05,.058,.03),smoothstep(.5,.75,B.r)*smoothstep(.2,1.2,vRW.y)*smoothstep(4.2,1.6,vRW.y)*.6);
     rc=mix(rc,vec3(.4,.41,.39),smoothstep(.66,.8,B.r*.5+C.a*.5)*smoothstep(.55,.9,vRN.y)*smoothstep(4.,7.,vRW.y)*.5);
-    diffuseColor.rgb*=rc*mix(1.,.5,wetR);`)
+    diffuseColor.rgb*=rc*mix(1.,.48,wetR)*mix(.29,1.,smoothstep(.21,.42,strata*.58+A.r*.42));`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.82,.22,wetR*.9);')
     .replace('#include <normal_fragment_maps>', `vec2 bp=(A.gb-.5)*1.5+(B.gb-.5)*1.5+(C.gb-.5)*.95; vec3 tw=normalize(cross(vRN,vec3(.31,.2,.93))), bw=cross(vRN,tw);
     normal=normalize(normal-(viewMatrix*vec4(tw*bp.x+bw*bp.y,0.)).xyz*1.1);`);
 };
 const rockGeo = keep('rocks', () => Array.from({length: 6}, (_, n) => {
   let g = new THREE.IcosahedronGeometry(1, 22); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4);
-  const p = g.attributes.position, o = n * 13.7 + 3, C = [], tall = [1.7, 1.15, 2.3, .8, 1.5, 1.95][n], lean = (hash(n, 4) - .5) * .5, ln2 = (hash(n, 5) - .5) * .5;
+  const p = g.attributes.position, o = n * 13.7 + 3, C = [], tall = [1.14, .85, 1.67, .78, 1.22, 1.55][n], lean = (hash(n, 4) - .5) * .5, ln2 = (hash(n, 5) - .5) * .5;
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
     const big = fbm3(x * 1.1 + o, y * 1.0 + o, z * 1.1, 3), rid = 1 - abs(2 * fbm3(x * 2.3 + o, y * 1.1 - o, z * 2.3 + 5, 4) - .95) * 1.6, fine = fbm3(x * 6 + o, y * 5, z * 6, 3);
     let r = .62 + big * .72 + (rid - .4) * .24 + (fine - .45) * .15;
     const col = Math.pow(max(0, y), 1.4); let Y = y * tall * (.75 + big * .8 + (rid - .5) * .35 * max(0, y));
-    r *= 1 - col * .32; Y = mix(Y, (floor(Y * 5) + smooth(.25, .8, (Y * 5) % 1 + (Y < 0 ? 1 : 0))) / 5, .45);
+    const shelf = exp(-((y-.14)**2)*38);
+    r *= 1 - col * (.15 + n*.025) + shelf*(fine-.28)*.29;
+    Y *= 1 - smooth(.55,.97,y)*(.09+.16*(n%3)) + x*.23 + (fine-.5)*.25; Y = mix(Y, (floor(Y * 5) + smooth(.25, .8, (Y * 5) % 1 + (Y < 0 ? 1 : 0))) / 5, .45);
     p.setXYZ(i, x * r + Y * lean * .5, Y, z * r + Y * ln2 * .5); const ao = clamp(.35 + rid * .5 + fine * .5, .3, 1.15); C.push(ao, ao, ao);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals();
@@ -466,8 +510,8 @@ const rockGeo = keep('rocks', () => Array.from({length: 6}, (_, n) => {
 const PN = 1500, pp = new Float32Array(PN * 3), pd = new Float32Array(PN * 4), vel = new Float32Array(PN * 3), life = new Float32Array(PN), span = new Float32Array(PN).fill(1), siz = new Float32Array(PN), born = new Float32Array(PN), kind = new Uint8Array(PN); let pi = 0;
 const sprayTex = (() => {                      // left: mist puff, right: broken droplets
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d');
-  for (let i = 0; i < 90; i++) { const a = random() * 7, r = Math.pow(random(), .7) * 78, s = 18 + random() * 38, X = 128 + cos(a) * r, Y = 128 + sin(a) * r, g = x.createRadialGradient(X, Y, 0, X, Y, s); g.addColorStop(0, 'rgba(255,255,255,.075)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(X - s, Y - s, s * 2, s * 2); }
-  for (let i = 0; i < 260; i++) { const a = random() * 7, r = Math.pow(random(), .8) * 116, s = .7 + Math.pow(random(), 5) * 6; x.fillStyle = `rgba(255,255,255,${.3 + random() * .6})`; x.beginPath(); x.ellipse(384 + cos(a) * r, 128 + sin(a) * r, s, s * (1 + random()), a, 0, 7); x.fill(); }
+  for (let i = 0; i < 90; i++) { const a = random() * 7, r = Math.pow(random(), .7) * 78, s = 9 + random() * 28, X = 128 + cos(a) * r, Y = 128 + sin(a) * r, g = x.createRadialGradient(X, Y, 0, X, Y, s); g.addColorStop(0, 'rgba(255,255,255,.075)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(X - s, Y - s, s * 2, s * 2); }
+  for (let i = 0; i < 260; i++) { const a = random() * 7, r = Math.pow(random(), .8) * 116, s = .5 + Math.pow(random(), 4) * 4; x.fillStyle = `rgba(255,255,255,${.3 + random() * .6})`; x.beginPath(); x.ellipse(384 + cos(a) * r, 128 + sin(a) * r, s, s * (1 + random()), a, 0, 7); x.fill(); }
   const t = new THREE.CanvasTexture(c); return t;
 })();
 const pGeo = new THREE.BufferGeometry(); pGeo.setAttribute('position', new THREE.BufferAttribute(pp, 3)); pGeo.setAttribute('d', new THREE.BufferAttribute(pd, 4));
@@ -486,17 +530,17 @@ function stepSpray(dt) {
     life[i] += dt; const u = life[i] / span[i], k = i * 3, drag = exp(-dt * (kind[i] ? .5 : 1.9));
     vel[k] = vel[k] * drag + dt * 1.2; vel[k + 1] = vel[k + 1] * drag - dt * (kind[i] ? 9 : 2.6); vel[k + 2] = vel[k + 2] * drag + dt * 5;
     pp[k] += vel[k] * dt; pp[k + 1] += vel[k + 1] * dt; pp[k + 2] += vel[k + 2] * dt;
-    pd[i * 4] = siz[i] * (1 + u * (kind[i] ? 1.3 : 2.1)); pd[i * 4 + 1] = smooth(0, .09, u) * Math.pow(1 - u, 1.25) * (kind[i] ? .9 : .58 * smooth(-.25, .55, pp[k + 1] - born[i]));
+    pd[i * 4] = siz[i] * (1 + u * (kind[i] ? 1.3 : 2.1)); pd[i * 4 + 1] = smooth(0, .09, u) * Math.pow(max(0,1-u), 1.17) * (kind[i] ? .92 : .54 * smooth(-.25, .55, pp[k + 1] - born[i]));
   }
   pGeo.attributes.position.needsUpdate = pGeo.attributes.d.needsUpdate = true;
 }
 
 /* ---------- rain ---------- */
 {
-  const n = 1500, a = new Float32Array(n * 6), e = new Float32Array(n * 2); for (let i = 0; i < n; i++) { const p = [random(), random(), random()]; a.set(p, i * 6); a.set(p, i * 6 + 3); e[i * 2 + 1] = 1; }
+  const n = 2400, a = new Float32Array(n * 6), e = new Float32Array(n * 2); for (let i = 0; i < n; i++) { const p = [random(), random(), random()]; a.set(p, i * 6); a.set(p, i * 6 + 3); e[i * 2 + 1] = 1; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.setAttribute('e', new THREE.BufferAttribute(e, 1));
   const m = new THREE.ShaderMaterial({transparent: true, depthWrite: false, uniforms: {uT: U.uT},
-    vertexShader: `attribute float e; uniform float uT; varying float a; void main(){ vec3 B=vec3(34.,20.,34.), v=vec3(2.5,-19.,6.5); vec3 p=position*B+v*uT*(.85+.3*fract(position.x*91.)); p=mod(p-cameraPosition+B*.5,B)-B*.5; float d=length(p); p+=cameraPosition-v*e*.028; a=(1.-e*.8)*smoothstep(1.5,5.,d)*smoothstep(17.,8.,d); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
+    vertexShader: `attribute float e; uniform float uT; varying float a; void main(){ vec3 B=vec3(34.,20.,34.), v=vec3(4.4,-19.,6.5); vec3 p=position*B+v*uT*(.85+.3*fract(position.x*91.)); p=mod(p-cameraPosition+B*.5,B)-B*.5; float d=length(p); p+=cameraPosition-v*e*.019; a=(1.-e*.8)*smoothstep(1.5,5.,d)*smoothstep(17.,8.,d); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
     fragmentShader: `varying float a; void main(){ gl_FragColor=vec4(.72,.8,.83,a*.3); }`});
   const r = new THREE.LineSegments(g, m); r.frustumCulled = false; r.renderOrder = 6; scene.add(r);
 }
@@ -520,27 +564,36 @@ function move(s, dt) {
   T += dt; U.uT.value = T; overT += dt;
   if (s !== seen) chart(s);
   B.x = s.x; B.z = s.z; B.h = s.h; B.turn = s.turn; B.v = s.speed;
+  boat.lean.value.set(B.turn*.125-B.r*.12,-.056-.04*sin(T*1.83)-clamp(B.vp*.1,-.06,.09));
   if (s.mode !== mode) { mode = s.mode; if (mode === 'crash') crash(s.rock); }
   const alive = mode !== 'crash', fx = sin(B.h), fz = -cos(B.h);
   near = rocks.filter(r => { const d = hypot(r.x - B.x, r.z - B.z); r.m.visible = d < 330; return d < 90; });
   // ride the waves
   const hs = (l, s) => heightAt(B.x + fx * l - fz * s, B.z + fz * l + fx * s), hF = hs(2.1, 0), hA = hs(-2.1, 0), hL = hs(0, -.85), hR = hs(0, .85), hC = hs(0, 0);
-  const rx = rest.x, rz = rest.z, sink = alive ? 0 : min(.32, overT * .12), H = (hF + hA + hL + hR + hC) / 5 + .16 - sink;
+  const rx = rest.x, rz = rest.z, sink = alive ? 0 : min(.32, overT * .12), H = (hF + hA + hL + hR + hC) / 5 + .018 - sink;
   B.vy += ((H - B.y) * 34 - B.vy * 7.5) * dt + (0); B.y += B.vy * dt; if (B.y < H - .3) { B.y = H - .3; B.vy = max(B.vy, 0); }
   const tp = atan2(hF - hA, 4.2) + clamp(B.v * .006, 0, .09), tr = atan2(hR - hL, 1.7) * .75 - B.turn * .2 + (alive ? 0 : .16);
+  if(!dt && !B.v){ B.p=tp; B.r=tr; B.y=H; }
   B.vp += ((tp - B.p) * 42 - B.vp * 7) * dt; B.p += B.vp * dt; B.vr += ((tr - B.r) * 38 - B.vr * 6) * dt; B.r += B.vr * dt;
   if (alive) { // keep the gunwales above water at both ends
     const lift = max(hs(-2.7, 0) + .22 - (B.y - sin(B.p) * 2.6 + .5), hs(2.6, 0) + .1 - (B.y + sin(B.p) * 2.6 + .8), 0); B.y += lift; if (lift) B.vy = max(B.vy, 0);
   }
+  // Limit the propeller leaving the swell without driving the bow underwater.
+  if(alive) B.y-=min(.12,max(0,B.y-hA-.14-sin(B.p)*2.45))*min(1,dt*22);
   boat.position.set(B.x, B.y, B.z); boat.rotation.set(B.p, -B.h, B.r); motor.rotation.y = -B.turn * .42; boat.updateMatrixWorld(true);
   // spray off the bow
   const bow = B.y + sin(B.p) * 2.3, pen = hF - bow, hitv = dt ? (pen - B.pen) / dt : 0; B.pen = pen; const sp = max(0, B.v) / 9;
-  const n = alive ? (random() < dt * 62 * sp ? 1 : 0) + (hitv > .9 && pen > -.25 ? floor(min(16, hitv * 4.6 * sp * dt * 60)) : 0) : 0, hd = clamp(hitv * .5, 0, 2.2);
+  const n = alive ? (floor(dt * 98 * sp + random())) + (hitv > .9 && pen > -.25 ? floor(min(16, hitv * 4.6 * sp * dt * 60)) : 0) : 0, hd = clamp(hitv * .5, 0, 2.2);
   for (let i = 0; i < n; i++) for (const s of [-1, 1]) {
-    const l = 2.35 - random() * 1.5, o = .22 + (2.35 - l) * .5, k = random() < .55 ? 1 : 0, out = 1.6 + random() * 2.6 + hd;
-    puff(B.x + fx * l - fz * s * o, bow + pen * .5 + .05, B.z + fz * l + fx * s * o, fx * B.v * .55 - fz * s * out, 1.3 + random() * 2.1 + hd * 1.5, fz * B.v * .55 + fx * s * out, k ? .3 + random() * .5 : .55 + random() * .7, .5 + random() * .65, k);
+    const l = 2.35 - random() * 1.5, o = .22 + (2.35 - l) * .5, k = random() < .69 ? 1 : 0, out = 2.05 + random() * 3.1 + hd;
+    puff(B.x + fx * l - fz * s * o, bow + pen * .5 + .05, B.z + fz * l + fx * s * o, fx * B.v * .55 - fz * s * out, .75 + random() * 2.15 + hd * .95, fz * B.v * .55 + fx * s * out, k ? .28 + random() * .7 : .52 + random() * .96, .5 + random() * .65, k);
   }
-  if (alive && random() < dt * 45 * sp) puff(B.x - fx * 3 + (random() - .5) * .5, hA + .1, B.z - fz * 3, -fx + (random() - .5) * 1.5, .9 + random() * 1.4, -fz + (random() - .5), .3 + random() * .35, .4 + random() * .3, random() < .6 ? 1 : 0);
+  // A low fan of aerated prop wash follows the angled outboard.
+  if(alive) for(let i=0,n=floor(dt*123*sp+random());i<n;i++){
+    const side=random()-.5, aft=2.96+random()*.24, jet=side*3+B.turn;
+    puff(B.x-fx*aft-fz*side*.64, B.y-sin(B.p)*aft+.21, B.z-fz*aft+fx*side*.64,
+      -fx*1.5-fz*jet,.68+random()*1.45,-fz*1.5+fx*jet,.58+random()*.62,.32+random()*.29,random()<.52?1:0);
+  }
   // wind tearing at crests near the boat
   if (random() < dt * 30) { const a = B.h + (random() - .5) * 2.2, q = 9 + random() * 36, X = B.x + sin(a) * q, Z = B.z - cos(a) * q, h = heightAt(X, Z); if (h > 1.35) for (let i = 0; i < 4; i++) puff(X + random() * 2, h + .1, Z + random(), 1 + random(), .8 + random(), 3 + random() * 3, 1.1 + random() * 1.3, .7 + random() * .6, i === 3 ? 1 : 0); }
   // surf on rocks
@@ -556,14 +609,14 @@ function move(s, dt) {
       if (d < 2.5) { const q = min(2.5 - d, dt * 9); c.x += -fz * side * q; c.z += fx * side * q; }
     }
     const h = heightAt(c.x, c.z), ex = heightAt(c.x + 1.3, c.z) - heightAt(c.x - 1.3, c.z), ez = heightAt(c.x, c.z + 1.3) - heightAt(c.x, c.z - 1.3); g.visible = true;
-    if (g.of !== at) { g.of = at; g.power = 0; }
-    g.position.set(c.x, h - .12, c.z); g.rotation.set(ez * .24 + sin(T * 1.1 + c.turn) * .07, c.turn, -ex * .24 + cos(T * .9 + c.turn) * .07);
+    if (g.of !== at) { g.of = at; g.power = i === s.index ? .94 : .19; }
+    g.position.set(c.x, h - .21, c.z); g.rotation.set(-ez * .29 + sin(T * 1.1 + c.turn) * .07, c.turn, ex * .29 + cos(T * .9 + c.turn) * .07);
     const tgt = i === s.index ? .88 + .12 * sin(T * 4) : i < s.index ? .06 : .3; g.power += (tgt - g.power) * k; const P = g.power, dc = hypot(c.x - B.x, c.z - B.z), far = exp(-Math.pow(dc * FOGD * .72, 2));
-    g.lamp.material.color.copy(LIMEC).multiplyScalar(.2 + P * 5 * far); g.lamp.material.color.r += P * 1.1; g.lamp.material.color.b += P * .7; g.light.intensity = P * 26; g.halo.material.opacity = P * .8 * far; g.halo2.material.opacity = P * .28 * far; g.halo.scale.setScalar(4 + dc * .035);
-    if (i <= s.index && li < 3) { lights[li].p.set(c.x, h + 2.9, c.z); lights[li].c.copy(LIMEC).multiplyScalar(P * 1.5); li++; }
+    g.lamp.material.color.copy(LIMEC).multiplyScalar(.2 + P * 5 * far); g.lamp.material.color.r += P * 1.1; g.lamp.material.color.b += P * .7; g.light.intensity = P * 12; g.core.material.opacity = P*far; g.halo.material.opacity = P * .96 * far; g.halo2.material.opacity = P * .28 * far; g.halo.scale.setScalar(4 + dc * .035);
+    if (i <= s.index && li < 3) { lights[li].p.set(c.x, h + 2.9, c.z); lights[li].c.copy(LIMEC).multiplyScalar(P * .94); li++; }
   }
   for (; li < 3; li++) lights[li].c.setRGB(0, 0, 0);
-  const fl = 1 + .09 * sin(T * 17) * sin(T * 7.3); boat.lamp.intensity = 5 * fl; boat.glow.material.opacity = .5 * fl; boat.glow.getWorldPosition(lights[0].p); lights[0].c.setRGB(.85 * fl, .43 * fl, .13 * fl);
+  const fl = 1 + .09 * sin(T * 17) * sin(T * 7.3); boat.lamp.intensity = 3.4 * fl; boat.glow.material.opacity = .5 * fl; boat.glow.getWorldPosition(lights[0].p); lights[0].c.setRGB(.85 * fl, .43 * fl, .13 * fl);
   // lightning
   nextFlash -= dt; if (nextFlash < 0) { nextFlash = 9 + random() * 13; flashSeq = 1; const a = camA + (random() - .5) * 1.6; U.uFlashDir.value.set(sin(a), .22, -cos(a)).normalize(); onThunder?.(.5 + random() * 1.8); }
   flashSeq = max(0, flashSeq - dt * 1.5); flash = flashSeq > 0 ? Math.pow(flashSeq, 2.2) * (reduced ? .25 : 1) : 0; U.uFlash.value = flash; sun.intensity = 1.7 + flash * 1.6; scene.environmentIntensity = 1.35 + flash * 1.1; scene.fog.color.copy(FOGC).multiplyScalar(1 + flash * .5);
@@ -573,9 +626,11 @@ function move(s, dt) {
   renderer.setRenderTarget(fB); renderer.render(foamScene, foamCam); renderer.setRenderTarget(null); [fA, fB] = [fB, fA]; seaU.foam.value = fA.texture;
   // camera
   camA += wrapA(B.h - camA) * min(1, dt * 1.9); shake *= exp(-dt * 3.2);
-  const tall = camera.aspect < .8, back = tall ? 9 : 7.6, up = tall ? 4.5 : 3.3, cx = B.x - sin(camA) * back, cz = B.z + cos(camA) * back, base = max(B.y * .72 + up, heightAt(cx, cz) + 1.7); camY += (base - camY) * min(1, dt * 3.4);
+  const tall = camera.aspect < .8, back = tall ? 8.45 : 8.9, up = tall ? 4.05 : 3.44, cx = B.x - sin(camA) * back, cz = B.z + cos(camA) * back, base = max(B.y * .72 + up, heightAt(cx, cz) + 1.7); if(!dt && !B.v) camY=base; camY += (base - camY) * min(1, dt * 4.8); camY=min(camY,B.y+up+.78);
   camera.position.set(cx + (random() - .5) * shake * .5, camY + (random() - .5) * shake * .4 + sin(T * .9) * .06, cz + (random() - .5) * shake * .5);
-  const la = tall ? 8.5 : 6.5; camera.up.set(sin(B.r * -.16 + sin(T * .5) * .012) * cos(camA), 1, 0).normalize(); camera.lookAt(B.x + sin(camA) * la, B.y * .45 + (tall ? .1 : .35), B.z - cos(camA) * la); camera.updateMatrixWorld();
+  const la = tall ? 8.5 : 6.5;
+  const frameLimit=atan2(camY-B.y+sin(B.p)*2.8,back-2.92)-camera.fov*PI/180*.422;
+  const pitch=max(frameLimit, atan2(camY-B.y*.9-.08,back+la)); camera.up.set(sin(B.r * -.16 + sin(T * .5) * .012) * cos(camA), 1, 0).normalize(); camera.lookAt(B.x + sin(camA) * la, camY-Math.tan(pitch)*(back+la), B.z - cos(camA) * la); camera.updateMatrixWorld();
   sun.target.position.copy(boat.position); sun.position.copy(boat.position).addScaledVector(SUN, 14);
   seaU.uInv.value.copy(boat.matrixWorld).invert(); seaU.uO.value.set(cx - sin(camA) * 7, cz + cos(camA) * 7, -camA);
 }
@@ -583,7 +638,7 @@ const pv = V3(0, 0, 0);
 return {
   set onThunder(f) { onThunder = f; },
   size(w, h, ratio) {
-    camera.aspect = w / h; camera.fov = clamp(mix(66, 50, (camera.aspect - .5) / 1.1), 48, 66); camera.updateProjectionMatrix();
+    camera.aspect = w / h; camera.fov = clamp(mix(66, 54, (camera.aspect - .5) / 1.1), 52, 66); camera.updateProjectionMatrix();
     seaU.uPx.value = h * ratio / (2 * Math.tan(camera.fov * PI / 360));
   },
   draw(s, dt) {
